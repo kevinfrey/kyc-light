@@ -37,13 +37,15 @@ A minimal FastAPI service for ingesting basic identity verification artifacts an
 4. Review the extracted fields, validation badges, and raw response rendered on the page.
 
 ### Sample Assets
-- `tests/data/license-jane-front.png` and `tests/data/license-john-front.png` – synthetic ID fronts with OCR-friendly overlays.
+- `tests/data/license-jane-front.png` and `tests/data/license-john-front.png` – synthetic US ID fronts with OCR-friendly overlays.
+- `tests/data/DL-Alberta-front-600x395.png` – stylised Canadian licence to exercise fallback parsing and province handling.
+- `tests/data/Nevada-Driver-License-PSD-Template-V2-1-300x300.jpg` – high-noise sample useful for stress-testing OCR robustness.
 - `tests/data/license-generic-back.png` – stylised back of license artwork.
 - `tests/data/selfie-jane.png`, `tests/data/selfie-john.png`, `tests/data/selfie-random.png` – cartoon placeholder selfies for matching/non-matching scenarios.
 - `tests/data/front-id.txt` – plain-text mock extracted output for comparison/testing.
 
 ## Testing
-Run the test suite (skips OCR image test if Tesseract is unavailable):
+Run the test suite (skips OCR image tests if Tesseract is unavailable):
 ```bash
 pytest
 ```

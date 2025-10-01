@@ -45,6 +45,28 @@ def test_verify_identity_success_png():
     assert payload["validation_flags"]["issuing_state_valid"] is True
 
 
+@pytest.mark.skipif(not _tesseract_available(), reason="Tesseract OCR not available")
+def test_verify_identity_alberta_png():
+    response = client.post(
+        "/kyc/verify",
+        files={
+            "front": (
+                "DL-Alberta-front-600x395.png",
+                read_fixture("DL-Alberta-front-600x395.png"),
+                "image/png",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+
+    assert payload["structured_data"]["name"] == "Kayla Rose MCCORMICK"
+    assert payload["structured_data"]["license_number"] == "161920-495"
+    assert payload["structured_data"]["expiration_date"] == "2025-06-27"
+    assert payload["validation_flags"]["issuing_state_valid"] is True
+
+
 def test_verify_identity_with_text_fixture():
     response = client.post(
         "/kyc/verify",
