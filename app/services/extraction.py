@@ -77,6 +77,10 @@ _US_STATE_CODES = {
     "WY",
 }
 
+_TEXTUAL_MIME_PREFIXES = ("text/", "application/json", "application/xml")
+_IMAGE_MIME_PREFIXES = ("image/",)
+_NEXT_LINE_FIELD_PREFIXES = ("name", "dob", "license", "id", "expiration", "expires", "exp")
+
 
 def _parse_date(value: Optional[str]) -> Optional[date]:
     if not value:
@@ -99,12 +103,29 @@ def _decode_text_payload(payload: bytes) -> str:
     return ""
 
 
+def _likely_text(content_type: Optional[str]) -> bool:
+    if not content_type:
+        return False
+    return content_type.startswith(_TEXTUAL_MIME_PREFIXES)
+
+
+def _likely_image(content_type: Optional[str]) -> bool:
+    if not content_type:
+        return False
+    return content_type.startswith(_IMAGE_MIME_PREFIXES)
+
+
 def _payload_to_text(payload: Optional[bytes], content_type: Optional[str]) -> str:
     if not payload:
         return ""
 
-    if content_type and content_type.startswith("text/"):
+    if _likely_text(content_type):
         return _decode_text_payload(payload)
+
+    if _likely_image(content_type):
+        ocr_text = run_ocr(payload)
+        if ocr_text:
+            return ocr_text
 
     text = _decode_text_payload(payload)
     if text.strip():
@@ -115,6 +136,21 @@ def _payload_to_text(payload: Optional[bytes], content_type: Optional[str]) -> s
         return ocr_text
 
     return ""
+
+
+def _extend_address(text_blob: str, match: re.Match[str]) -> str:
+    value = match.group("value").strip()
+    following = text_blob[match.end() :].splitlines()
+    for line in following:
+        candidate = line.strip()
+        if not candidate:
+            continue
+        lower = candidate.lower()
+        if any(lower.startswith(prefix) for prefix in _NEXT_LINE_FIELD_PREFIXES):
+            break
+        value = f"{value} {candidate}".strip()
+        break
+    return value
 
 
 def _extract_state_from_address(address: Optional[str]) -> Optional[str]:
@@ -145,7 +181,10 @@ def extract_structured_data(
     for field, pattern in _FIELD_PATTERNS.items():
         match = pattern.search(text_blob)
         if match:
-            extracted[field] = match.group("value").strip()
+            value = match.group("value").strip()
+            if field == "address":
+                value = _extend_address(text_blob, match)
+            extracted[field] = value
 
     extracted["dob"] = _parse_date(extracted["dob"])  # type: ignore[arg-type]
     extracted["expiration_date"] = _parse_date(extracted["expiration_date"])  # type: ignore[arg-type]
