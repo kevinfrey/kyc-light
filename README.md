@@ -1,12 +1,16 @@
 # KYC Light
 
-A minimal FastAPI service for ingesting basic identity verification artifacts and returning structured fields with simple validation flags. This MVP parses mock text-based uploads and is ready to be extended with OCR or vendor integrations.
+A minimal FastAPI service for ingesting basic identity verification artifacts and returning structured fields with simple validation flags. The service now performs OCR with Tesseract to read photo IDs end-to-end.
 
 ## Features
 - Accepts front/back ID scans and optional selfie via `POST /kyc/verify`
-- Extracts coarse structured data (name, DOB, address, license number, expiration)
+- Runs OCR on image uploads to extract name, DOB, address, license number, and expiration date
 - Computes lightweight validation flags (expiry, legibility, issuing state heuristics)
 - Ships a `/demo` dashboard for quick manual verification flows
+
+## Prerequisites
+- Python 3.12+
+- [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) installed and accessible on `PATH`
 
 ## Getting Started
 1. Create a virtual environment (example below uses `venv`):
@@ -19,33 +23,32 @@ A minimal FastAPI service for ingesting basic identity verification artifacts an
    ```bash
    uvicorn app.main:app --reload
    ```
-3. Exercise the endpoint with `curl`:
+3. Exercise the endpoint with a sample ID (image or text):
    ```bash
    curl -X POST \
-     -F "front=@tests/data/front-id.txt" \
+     -F "front=@tests/data/license-jane-front.png" \
      http://127.0.0.1:8000/kyc/verify
    ```
 
 ## Demo Dashboard
 1. Start the dev server as shown above.
 2. Open `http://127.0.0.1:8000/demo` in a browser.
-3. Upload the sample fixture at `tests/data/front-id.txt` (or your own mock OCR text) and optionally add back/selfie files.
+3. Upload one of the sample fixtures in `tests/data/` to preview extraction results.
 4. Review the extracted fields, validation badges, and raw response rendered on the page.
 
 ### Sample Assets
-- `tests/data/license-jane-front.png` and `tests/data/license-john-front.png` – synthetic ID fronts with readable overlays.
+- `tests/data/license-jane-front.png` and `tests/data/license-john-front.png` – synthetic ID fronts with OCR-friendly overlays.
 - `tests/data/license-generic-back.png` – stylised back of license artwork.
 - `tests/data/selfie-jane.png`, `tests/data/selfie-john.png`, `tests/data/selfie-random.png` – cartoon placeholder selfies for matching/non-matching scenarios.
-
-> Note: The current extractor only reads structured data from text uploads (e.g. `front-id.txt`). The PNG assets are for UI demos until OCR is integrated.
+- `tests/data/front-id.txt` – plain-text mock extracted output for comparison/testing.
 
 ## Testing
-Run the test suite with:
+Run the test suite (skips OCR image test if Tesseract is unavailable):
 ```bash
 pytest
 ```
 
 ## Next Steps
-- Replace text parsing stub with production-grade OCR
 - Extend validation to include watchlist checks and document tamper signals
 - Persist verification attempts and expose lender-facing dashboards
+- Add liveness checks for selfie comparisons

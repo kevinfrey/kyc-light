@@ -1,16 +1,12 @@
-"""Utilities for parsing coarse structured data out of uploaded ID scans.
-
-The implementation intentionally keeps things simple so it can run in a
-self-contained MVP without external OCR dependencies. The extractor assumes
-text-based uploads (e.g. mock ID text dumps) while providing clear extension
-points for integrating a real OCR pipeline later.
-"""
+"""Utilities for parsing structured data out of uploaded ID scans."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Optional
 import re
+
+from .ocr import run_ocr
 
 
 _STATE_CODE_PATTERN = re.compile(r"\b([A-Z]{2})\b")
@@ -19,7 +15,7 @@ _FIELD_PATTERNS = {
     "dob": re.compile(r"^dob\s*[:|-]\s*(?P<value>.+)$", re.IGNORECASE | re.MULTILINE),
     "address": re.compile(r"^address\s*[:|-]\s*(?P<value>.+)$", re.IGNORECASE | re.MULTILINE),
     "license_number": re.compile(
-        r"^(license number|id number|dl#)\s*[:|-]\s*(?P<value>[A-Z0-9-]+)$",
+        r"^(license number|id number|dl#|id#)\s*[:|-]\s*(?P<value>[A-Z0-9-]+)$",
         re.IGNORECASE | re.MULTILINE,
     ),
     "expiration_date": re.compile(
@@ -94,13 +90,31 @@ def _parse_date(value: Optional[str]) -> Optional[date]:
     return None
 
 
-def _decode_payload(payload: Optional[bytes]) -> str:
+def _decode_text_payload(payload: bytes) -> str:
+    for encoding in ("utf-8", "latin-1"):
+        try:
+            return payload.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return ""
+
+
+def _payload_to_text(payload: Optional[bytes], content_type: Optional[str]) -> str:
     if not payload:
         return ""
-    try:
-        return payload.decode("utf-8")
-    except UnicodeDecodeError:
-        return payload.decode("latin-1", errors="ignore")
+
+    if content_type and content_type.startswith("text/"):
+        return _decode_text_payload(payload)
+
+    text = _decode_text_payload(payload)
+    if text.strip():
+        return text
+
+    ocr_text = run_ocr(payload)
+    if ocr_text:
+        return ocr_text
+
+    return ""
 
 
 def _extract_state_from_address(address: Optional[str]) -> Optional[str]:
@@ -113,9 +127,11 @@ def _extract_state_from_address(address: Optional[str]) -> Optional[str]:
     return None
 
 
-def extract_structured_data(front_document: Optional[bytes]) -> dict[str, Optional[object]]:
-    """Parse coarse structured fields from the provided front document bytes."""
-    text_blob = _decode_payload(front_document)
+def extract_structured_data(
+    front_document: Optional[bytes], *, content_type: Optional[str] = None
+) -> dict[str, Optional[object]]:
+    """Parse coarse structured fields from the provided document bytes."""
+    text_blob = _payload_to_text(front_document, content_type)
 
     extracted: dict[str, Optional[object]] = {
         "name": None,
