@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KYC Light Demo</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      main {
+        max-width: 720px;
+        margin: 4rem auto;
+        padding: 2rem;
+        background: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+      }
+      h1 {
+        margin-top: 0;
+        font-size: 1.75rem;
+      }
+      p.lead {
+        color: #475569;
+        margin-bottom: 2rem;
+      }
+      form {
+        display: grid;
+        gap: 1rem;
+        margin-bottom: 2rem;
+      }
+      label {
+        font-weight: 600;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      input[type="file"] {
+        border: 1px dashed #cbd5f5;
+        padding: 0.75rem;
+        border-radius: 8px;
+        background: #f8fafc;
+      }
+      button {
+        justify-self: start;
+        padding: 0.75rem 1.5rem;
+        border-radius: 999px;
+        border: none;
+        background: #2563eb;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button[disabled] {
+        background: #94a3b8;
+        cursor: wait;
+      }
+      #status {
+        margin-bottom: 1rem;
+        min-height: 1.5rem;
+        font-weight: 600;
+      }
+      .card {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 1.25rem;
+        background: #f8fafc;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 160px 1fr;
+        gap: 0.5rem 1rem;
+        margin: 0;
+      }
+      dt {
+        font-weight: 600;
+        color: #334155;
+      }
+      dd {
+        margin: 0;
+        color: #1e293b;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
+      .badge.ok {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .badge.warn {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      pre {
+        overflow-x: auto;
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 1rem;
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>KYC Light Demo</h1>
+      <p class="lead">
+        Upload a mock ID and optional artifacts to preview extracted fields and
+        validation checks.
+      </p>
+
+      <form id="kyc-form">
+        <label>
+          Front of ID (required)
+          <input name="front" type="file" accept="text/plain,image/*" required />
+        </label>
+        <label>
+          Back of ID (optional)
+          <input name="back" type="file" accept="text/plain,image/*" />
+        </label>
+        <label>
+          Selfie (optional)
+          <input name="selfie" type="file" accept="image/*" />
+        </label>
+        <button type="submit">Verify Identity</button>
+      </form>
+
+      <div id="status"></div>
+
+      <section id="results" class="card" hidden>
+        <h2>Structured Data</h2>
+        <dl id="structured"></dl>
+
+        <h2>Validation Flags</h2>
+        <div id="flags"></div>
+
+        <h2>Raw Response</h2>
+        <pre id="raw"></pre>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById("kyc-form");
+      const status = document.getElementById("status");
+      const results = document.getElementById("results");
+      const structuredList = document.getElementById("structured");
+      const flagsList = document.getElementById("flags");
+      const rawBlock = document.getElementById("raw");
+
+      function setStatus(message, isError = false) {
+        status.textContent = message;
+        status.style.color = isError ? "#b91c1c" : "#0f172a";
+      }
+
+      function renderStructuredData(data) {
+        structuredList.innerHTML = "";
+        Object.entries(data).forEach(([key, value]) => {
+          const dt = document.createElement("dt");
+          dt.textContent = key;
+          const dd = document.createElement("dd");
+          dd.textContent = value ?? "—";
+          structuredList.appendChild(dt);
+          structuredList.appendChild(dd);
+        });
+      }
+
+      function renderFlags(flags) {
+        flagsList.innerHTML = "";
+        Object.entries(flags).forEach(([key, value]) => {
+          const badge = document.createElement("span");
+          badge.className = `badge ${value ? "ok" : value === false ? "warn" : ""}`;
+          let label;
+          if (value === true) {
+            label = "Pass";
+          } else if (value === false) {
+            label = "Check";
+          } else {
+            label = "N/A";
+          }
+          badge.textContent = `${key}: ${label}`;
+          flagsList.appendChild(badge);
+        });
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = form.querySelector("button");
+        button.disabled = true;
+        setStatus("Verifying…");
+
+        const formData = new FormData(form);
+
+        try {
+          const response = await fetch("/kyc/verify", {
+            method: "POST",
+            body: formData,
+          });
+
+          if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(errorText || `Request failed (${response.status})`);
+          }
+
+          const payload = await response.json();
+          renderStructuredData(payload.structured_data || {});
+          renderFlags(payload.validation_flags || {});
+          rawBlock.textContent = JSON.stringify(payload, null, 2);
+
+          results.hidden = false;
+          setStatus("Verification complete.");
+        } catch (error) {
+          console.error(error);
+          results.hidden = true;
+          setStatus(error.message || "Unexpected error", true);
+        } finally {
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

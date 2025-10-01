@@ -1,0 +1,5 @@
+Name: Jane M Doe
+DOB: 1990-06-01
+Address: 123 Farm Road, Springfield, IL 62704
+License Number: D1234567
+Expiration Date: 2030-05-01
